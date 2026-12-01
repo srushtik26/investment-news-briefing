@@ -656,4 +656,26 @@ class TestWeekendEndToEndSimulations:
         assert any("WEEKEND_RESCUE_96H" in m for m in logged_messages)
         assert any("96h" in m for m in logged_messages)
 
+    def test_monday_saves_and_restores_partial_state(self, tmp_path):
+        """Monday runs persist and restore partial state across recovery attempts."""
+        monday = date(2026, 11, 30)  # Monday
+        art = _create_test_article("art_mon_1", "Major Monday M&A Deal", category=NewsCategory.INTERNATIONAL)
+        ev = _create_test_event("ev_mon_1", "Major Monday M&A Deal", "art_mon_1", category=NewsCategory.INTERNATIONAL)
+
+        ctx = PipelineContext(target_date=monday, validation_run=True)
+        assert ctx.is_weekend is False
+        ctx.articles_lookup = {art.id: art}
+        ctx.verified_events = [ev]
+        ctx.seen_urls = {art.url.lower()}
+
+        saved = save_partial_weekend_state(ctx, domestic_count=5, india_count=5, intl_count=3, data_dir=tmp_path)
+        assert saved is not None
+        assert saved.exists()
+
+        ctx_retry = PipelineContext(target_date=monday, validation_run=True)
+        assert restore_partial_weekend_state(ctx_retry, tmp_path) is True
+        assert len(ctx_retry.verified_events) == 1
+        assert ctx_retry.verified_events[0].id == "ev_mon_1"
+
+
 

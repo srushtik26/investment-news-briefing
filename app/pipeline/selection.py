@@ -483,13 +483,15 @@ def check_refill_candidate_safety(
         return False, "INVALID_TIER"
 
     conf = float(getattr(ev, "verification_confidence", 0.0) or getattr(ev, "single_source_confidence_score", 0.0) or 0.0)
+    is_weekend_or_mon = getattr(ctx, "is_weekend", False) or (getattr(ctx, "target_date", None) is not None and ctx.target_date.weekday() == 0)
+    max_horizon = 96.0 if is_weekend_or_mon else 72.0
     if sec_str == "domestic":
         from app.verification.domestic_trending import is_domestic_final_eligible
         is_elig, dom_score, dom_reason = is_domestic_final_eligible(
             ev,
             cand_art,
             now_utc=ctx.run_reference_time,
-            max_age_hours=72.0,
+            max_age_hours=max_horizon,
             evaluator=getattr(ctx, "domestic_evaluator", None),
         )
         if not is_elig or dom_score < 60.0:
@@ -649,8 +651,9 @@ def run_post_dedup_refill(
 
         if cat_str == "domestic":
             if ev is not None:
+                is_wknd_mon = getattr(ctx, "is_weekend", False) or (getattr(ctx, "target_date", None) is not None and ctx.target_date.weekday() == 0)
                 is_elig, score, reason = is_domestic_final_eligible(
-                    ev, art, now_utc=ctx.run_reference_time, max_age_hours=72.0, evaluator=getattr(ctx, "domestic_evaluator", None)
+                    ev, art, now_utc=ctx.run_reference_time, max_age_hours=(96.0 if is_wknd_mon else 72.0), evaluator=getattr(ctx, "domestic_evaluator", None)
                 )
                 if is_elig and score >= 60.0:
                     dom_count += 1
@@ -757,11 +760,13 @@ def run_post_dedup_refill(
             elif sec_str == "international":
                 reserve_pool = getattr(ctx, "intl_reserve_pool", []) or []
 
+            is_wknd_mon_res = getattr(ctx, "is_weekend", False) or (getattr(ctx, "target_date", None) is not None and ctx.target_date.weekday() == 0)
+            res_horizon = 96.0 if is_wknd_mon_res else 72.0
             unseen_res = [c for c in reserve_pool if c.url.strip().lower().rstrip("/") not in ctx.seen_urls]
             for c in unseen_res[:15]:
                 if needed <= 0:
                     break
-                ev = process_candidate_item(c, sec_str, ctx, active_horizon=72.0)
+                ev = process_candidate_item(c, sec_str, ctx, active_horizon=res_horizon)
                 if ev and ev.event_category == sec_cat and ev.id not in accepted_event_ids:
                     cand_story = _make_candidate_story_dict(ev, ctx)
                     if is_refill_candidate_safe(ev, cand_story, sec_str, accepted_stories, event_by_id, ctx, target_date, lookback):
@@ -880,9 +885,11 @@ def run_post_dedup_refill(
                         if needed <= 0:
                             break
 
-        # Priority 5: Fallback ladder (36h -> 48h -> 72h) only if still necessary
+        # Priority 5: Fallback ladder (36h -> 48h -> 72h [-> 96h on weekend/Mon]) only if still necessary
         if needed > 0:
-            for horizon in [36.0, 48.0, 72.0]:
+            is_wknd_mon_fb = getattr(ctx, "is_weekend", False) or (getattr(ctx, "target_date", None) is not None and ctx.target_date.weekday() == 0)
+            refill_horizons = [36.0, 48.0, 72.0, 96.0] if is_wknd_mon_fb else [36.0, 48.0, 72.0]
+            for horizon in refill_horizons:
                 if needed <= 0:
                     break
                 reconsider_date_deferred_candidates(sec_cat, horizon, ctx)
@@ -2162,7 +2169,9 @@ def run_ranking_and_selection(
             _try_add_recovery_candidate(ev, "verified_pool")
 
         if needed > 0:
-            for horizon in [36.0, 48.0, 72.0]:
+            is_wknd_mon_in = getattr(ctx, "is_weekend", False) or (getattr(ctx, "target_date", None) is not None and ctx.target_date.weekday() == 0)
+            india_deferred_horizons = [36.0, 48.0, 72.0, 96.0] if is_wknd_mon_in else [36.0, 48.0, 72.0]
+            for horizon in india_deferred_horizons:
                 if needed <= 0:
                     break
                 reconsider_date_deferred_candidates(NewsCategory.INDIA, horizon, ctx)
@@ -2179,8 +2188,8 @@ def run_ranking_and_selection(
             if rem_budget > 0:
                 ctx.log_exec(f"[INDIA_RECOVERY] RSS discovery for {needed} missing stories (budget rem: {rem_budget})")
                 is_weekend_or_mon = getattr(ctx, "is_weekend", False) or (getattr(ctx, "target_date", None) is not None and ctx.target_date.weekday() == 0)
-                when_param = "when:3d" if is_weekend_or_mon else "when:2d"
-                rec_horizon = 72.0 if is_weekend_or_mon else 48.0
+                when_param = "when:4d" if is_weekend_or_mon else "when:2d"
+                rec_horizon = 96.0 if is_weekend_or_mon else 48.0
                 INDIA_RECOVERY_QUERIES = [
                     f"India business corporate deals earnings {when_param}",
                     f"India companies M&A acquisition results {when_param}",
@@ -2231,8 +2240,8 @@ def run_ranking_and_selection(
             if serp_key and serp_key.strip():
                 serp_corrob = SerpAPICorroborator(extractor=ctx.extractor, api_key=serp_key)
                 is_weekend_or_mon = getattr(ctx, "is_weekend", False) or (getattr(ctx, "target_date", None) is not None and ctx.target_date.weekday() == 0)
-                when_param = "when:3d" if is_weekend_or_mon else "when:2d"
-                rec_horizon = 72.0 if is_weekend_or_mon else 48.0
+                when_param = "when:4d" if is_weekend_or_mon else "when:2d"
+                rec_horizon = 96.0 if is_weekend_or_mon else 48.0
                 INDIA_SERP_RECOVERY_QUERIES = [
                     f"Indian company acquisition contract capex earnings IPO funding regulation {when_param}",
                     f"India corporate net profit revenue quarterly results deal order {when_param}",

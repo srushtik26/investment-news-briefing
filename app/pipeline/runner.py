@@ -70,6 +70,7 @@ from app.pipeline.candidate_processing import (
 from app.pipeline.discovery_stage import discover_initial_reserves
 from app.pipeline.fallback_manager import run_expansion_and_fallbacks
 from app.pipeline.weekend_recovery import (
+    is_weekend_or_monday,
     save_partial_weekend_state,
     restore_partial_weekend_state,
     cleanup_partial_weekend_state,
@@ -595,7 +596,7 @@ def run_pipeline(
 
     if not sufficient:
         log_exec(f"  -> STAGE 8 SKIPPED: Insufficient stories (Dom={len(domestic_pool)}, India={len(india_pool)}, Intl={len(intl_pool)}).")
-        if ctx.is_weekend:
+        if is_weekend_or_monday(ctx):
             save_partial_weekend_state(ctx, len(domestic_pool), len(india_pool), len(intl_pool), data_dir)
         selection_payload = BriefingEditorialPayload(domestic_stories=[], india_stories=[], international_stories=[])
         validation_report = None
@@ -1569,7 +1570,7 @@ def run_pipeline(
                 (data_dir / "briefing_date.txt").write_text(target_briefing_date.isoformat(), encoding="utf-8")
 
                 formatting_succeeded = True
-                if ctx.is_weekend:
+                if is_weekend_or_monday(ctx):
                     cleanup_partial_weekend_state(data_dir)
                 log_exec("Briefing and atomic artifacts successfully formatted!")
 
@@ -1607,7 +1608,7 @@ def run_pipeline(
             log_exec(delivery_msg)
             logger.info(delivery_msg)
             log_exec(f"Briefing NOT formatted — validation failed: {validation_report.failure_reason}")
-            if ctx.is_weekend:
+            if is_weekend_or_monday(ctx):
                 save_partial_weekend_state(ctx, len(domestic_pool), len(india_pool), len(intl_pool), data_dir)
 
     # =========================================================================

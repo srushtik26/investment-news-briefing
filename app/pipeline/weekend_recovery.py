@@ -24,6 +24,14 @@ logger = logging.getLogger("pipeline.weekend_recovery")
 PARTIAL_STATE_FILENAME = "partial_weekend_state.json"
 
 
+def is_weekend_or_monday(ctx: PipelineContext) -> bool:
+    """Return True on Saturday, Sunday, or Monday (when weekend news gaps affect discovery)."""
+    if getattr(ctx, "is_weekend", False):
+        return True
+    target_date = getattr(ctx, "target_date", None)
+    return target_date is not None and target_date.weekday() == 0
+
+
 def get_initial_discovery_lookback_days(target_date: Optional[date]) -> int:
     """Return three days on Monday to include weekend news; otherwise one day."""
     return 3 if target_date is not None and target_date.weekday() == 0 else 1
@@ -37,9 +45,9 @@ def save_partial_weekend_state(
     data_dir: Path,
 ) -> Optional[Path]:
     """
-    Save non-secret partial state for weekend recovery if run ended below 15 stories.
+    Save non-secret partial state for weekend/Monday recovery if run ended below 15 stories.
     """
-    if not ctx.is_weekend:
+    if not is_weekend_or_monday(ctx):
         return None
 
     if domestic_count >= 5 and india_count >= 5 and intl_count >= 5:
@@ -115,10 +123,10 @@ def save_partial_weekend_state(
 
 def restore_partial_weekend_state(ctx: PipelineContext, data_dir: Path) -> bool:
     """
-    Restore partial state from previous weekend run for the same target date.
+    Restore partial state from previous weekend/Monday run for the same target date.
     Returns True if successfully restored, False otherwise.
     """
-    if not ctx.is_weekend:
+    if not is_weekend_or_monday(ctx):
         return False
 
     state_file = data_dir / PARTIAL_STATE_FILENAME
