@@ -529,14 +529,14 @@ def test_india_recovery_passes_dynamic_horizon_and_processes_unseen_urls():
         except Exception:
             pass
 
-        # Check active_horizon passed was 72.0 on Monday for India recovery
+        # Check active_horizon passed was 96.0 on Monday for India recovery (aligned with weekend/Monday rescue window)
         india_call = next(
             (c for c in mock_proc.call_args_list if len(c[0]) > 1 and c[0][1] == "india"),
             mock_proc.call_args,
         )
         kwargs = india_call[1]
-        assert kwargs.get("active_horizon") == 72.0, (
-            f"Expected active_horizon=72.0 on Monday run, got {kwargs.get('active_horizon')}"
+        assert kwargs.get("active_horizon") == 96.0, (
+            f"Expected active_horizon=96.0 on Monday run, got {kwargs.get('active_horizon')}"
         )
 
 
