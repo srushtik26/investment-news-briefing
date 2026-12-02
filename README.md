@@ -14,12 +14,12 @@ The system combines deterministic Python data-quality validation, AI-assisted ev
 |---|---|---|
 | **Production CI/CD Entry Point** | `python run_daily_15.py` | [`.github/workflows/daily_briefing.yml`](.github/workflows/daily_briefing.yml) |
 | **Pipeline CLI Entry Point** | `python run_pipeline.py` | [`run_pipeline.py`](run_pipeline.py) |
-| **Automated Execution Schedule** | Daily at **02:30 AM IST** (`21:00 UTC` previous day), recovery at **03:15 AM IST** (`21:45 UTC`), and morning safety-net at **06:00 AM IST** (`00:30 UTC`) | [`.github/workflows/daily_briefing.yml`](.github/workflows/daily_briefing.yml) |
+| **Automated Execution Schedule** | Daily at **12:47 AM IST** (`19:17 UTC` off-minute early slot), **02:30 AM IST** (`21:00 UTC` primary), **03:15 AM IST** (`21:45 UTC` recovery), and **06:00 AM IST** (`00:30 UTC` morning safety-net) | [`.github/workflows/daily_briefing.yml`](.github/workflows/daily_briefing.yml) |
 | **Coverage Schedule** | 7 days / week (including market holidays & weekends) | [`.github/workflows/daily_briefing.yml`](.github/workflows/daily_briefing.yml) |
 | **Daily Section Contract** | Exactly **15 Stories**: 5 India Business + 5 Domestic + 5 International | [`app/validation/engine.py`](app/validation/engine.py) |
 | **Integrity Gatekeeper** | **20/20 Deterministic Pre-Publication Validation Checks** | [`app/validation/engine.py`](app/validation/engine.py) |
-| **Automated Test Suite** | **1,264 automated tests**, 0 failures (100% pass rate) | `pytest tests -q` |
-| **Email Delivery** | Idempotent dispatch via Gmail SMTP over SSL (Port 465) | [`run_daily.py`](run_daily.py) |
+| **Automated Test Suite** | **1,265 automated tests**, 0 failures (100% pass rate) | `pytest tests -q` |
+| **Email Delivery** | Idempotent dispatch via Gmail SMTP over SSL (Port 465): Executive HTML briefing + clean bold-formatted Copy/Paste email | [`run_daily.py`](run_daily.py), [`app/email/email_sender.py`](app/email/email_sender.py) |
 | **Live Web Dashboard** | FastAPI web application with instant PDF export: [https://plutus-news.onrender.com/](https://plutus-news.onrender.com/) | [`run_dashboard_sync.py`](run_dashboard_sync.py) |
 
 ---
@@ -49,7 +49,7 @@ This repository provides reusable architectural patterns for production data pip
 - **Hybrid AI + Deterministic Pattern**: Generative AI models are placed between deterministic pre-filters and post-validation gates. Output that fails validation is rejected or routed through progressive deterministic fallback ladders.
 - **Multi-Source Corroboration Engine**: Cross-references matching coverage across independent publishing groups while discarding wire-service syndication duplicates, republishers, and same-parent media networks.
 - **Web Content Extraction & URL Resolution**: Resolves obfuscated aggregator redirect URLs, strips tracking metadata, respects circuit breakers on degraded domains, and caches extraction results within execution runs.
-- **Quality Fallback Horizons**: Expands publication lookback windows progressively (24h → 36h → 48h → 72h max) during slow news sessions or weekend market closures without weakening quality criteria, terminating gracefully rather than admitting stale articles.
+- **Quality Fallback Horizons & Partial-State Recovery**: Expands publication lookback windows progressively (`24h → 36h → 48h → 72h` on weekdays, and up to `96h` on weekends and Mondays) without weakening quality criteria, persisting partial candidate pools (`partial_weekend_state.json`) across Saturday, Sunday, and Monday recovery runs so retries resume instead of starting from scratch.
 - **Strict Output Grounding**: Pre-checks synthetic headlines and summaries against article text to ensure every corporate entity, monetary figure, and percentage is anchored in verified source copy.
 - **Zero-Cost Local Development**: The entire test suite executes offline with mocked responses, enabling contributors to develop and test without paid API keys.
 
@@ -98,7 +98,8 @@ The pipeline processes news through thirteen modular stages, cleanly separated i
 | [`context.py`](app/pipeline/context.py) | Manages shared execution state, runtime timers, candidate lookups, and service dependencies. |
 | [`discovery_stage.py`](app/pipeline/discovery_stage.py) | Coordinates multi-query Google News RSS collection across Domestic, India, and International. |
 | [`candidate_processing.py`](app/pipeline/candidate_processing.py) | Manages bounded concurrent extraction, URL decoding, and timestamp validation. |
-| [`fallback_manager.py`](app/pipeline/fallback_manager.py) | Governs quality level horizons (24h to 72h) and optional SerpAPI corroboration budgets. |
+| [`fallback_manager.py`](app/pipeline/fallback_manager.py) | Governs quality level horizons (24h–72h weekdays; up to 96h weekends/Mondays) and optional SerpAPI corroboration budgets. |
+| [`weekend_recovery.py`](app/pipeline/weekend_recovery.py) | Persists and restores partial candidate pools across Saturday, Sunday, and Monday recovery runs (`partial_weekend_state.json`). |
 | [`enrichment.py`](app/pipeline/enrichment.py) | Searches Google News RSS to corroborate top single-source candidates. |
 | [`selection.py`](app/pipeline/selection.py) | Executes cross-section and SQLite history deduplication, scoring, and candidate filtering. |
 | [`reporting.py`](app/pipeline/reporting.py) | Generates candidate audits, story selection logs, and execution metric summaries. |
@@ -193,7 +194,7 @@ The codebase adheres to strict software reliability principles implemented direc
 7. **Extraction Caching**: In-memory per-run cache prevents duplicate HTTP requests to identical URLs across discovery queries.
 8. **Inter-Day Deduplication**: Maintains a local SQLite history store with event fingerprints to prevent identical stories from reappearing across consecutive days (3-day lookback window).
 9. **Idempotent Email Automation**: Records successful delivery dates in a local state file (`data/last_email_date.txt`). Duplicate execution triggers on the same calendar date exit cleanly with code `0` without resending emails.
-10. **Clean Failure Mode**: If news inventory is insufficient to satisfy the 5/5/5 contract after exhausting the 72-hour emergency horizon, the pipeline fails cleanly with diagnostic metrics rather than fabricating stories or relaxing verification rules.
+10. **Clean Failure Mode & Weekend/Monday Recovery**: On Saturdays, Sundays, and Mondays, if an initial run finishes below 15 stories, partial state is cached (`data/partial_weekend_state.json`) so the next scheduled recovery run resumes with the accumulated pool. If inventory still cannot satisfy the 5/5/5 contract after exhausting the 72h (or 96h weekend/Monday) horizon, the pipeline fails cleanly with diagnostic metrics rather than fabricating stories or relaxing verification rules.
 
 ---
 
@@ -213,7 +214,7 @@ For detailed vulnerability disclosure instructions, supported scopes, and report
 
 ## Testing and Quality Assurance
 
-Testing is a core architectural pillar of the project. The test suite comprises **1,264 automated tests** with a **100% pass rate** across all components:
+Testing is a core architectural pillar of the project. The test suite comprises **1,265 automated tests** with a **100% pass rate** across all components:
 
 ```bash
 # Execute the complete automated test suite
@@ -233,7 +234,7 @@ pytest -v
 - **Final Validation Engine**: Exhaustively tests all 20 programmatic gatekeeper checks against valid and invalid payloads (`tests/test_validation.py`).
 - **Institutional Headline Synthesis**: Validates headline structure, active verbs, and non-routine formatting (`tests/test_institutional_headlines.py`).
 - **Topic Diversity & Summary Grounding**: Ensures soft topic diversity across sections and validates summary entity overlap (`tests/test_topic_diversity_and_summary_grounding.py`).
-- **Weekend & Horizon Recovery**: Tests multi-tier horizon expansions (24h → 36h → 48h → 72h) and weekend state persistence (`tests/test_weekend_recovery.py`).
+- **Weekend & Monday Horizon Recovery**: Tests multi-tier horizon expansions (`24h → 36h → 48h → 72h → 96h`) and Saturday/Sunday/Monday partial-state persistence (`tests/test_weekend_recovery.py`).
 - **Deduplication & Clustering**: Validates fingerprint generation, SQLite history stores, and cross-section company deduplication.
 - **Extraction & URL Resolution**: Tests Google News decoder integration, HTML semantic parsing, and timestamp parsing with clock-drift protection.
 - **Filtering & Provenance**: Tests hard filtering rules, source whitelisting, and regional provenance classification (India vs. International vs. Domestic).
@@ -267,7 +268,7 @@ Please read our [`CONTRIBUTING.md`](CONTRIBUTING.md) for detailed guidelines on:
 - High-priority contribution areas and good first issues
 - Preserving the project's strict validation contracts and fail-safe design principles
 
-> **Local Development Note**: Contributors can run all 1,264 automated tests locally without any paid API keys (Gemini, SerpAPI) using offline mocks and deterministic test fixtures.
+> **Local Development Note**: Contributors can run all 1,265 automated tests locally without any paid API keys (Gemini, SerpAPI) using offline mocks and deterministic test fixtures.
 
 ---
 
@@ -372,7 +373,7 @@ Run the complete test suite to verify everything functions properly offline:
 ```bash
 python -m pytest tests -q
 ```
-*(Expected: 1,207 passed)*
+*(Expected: 1,265 passed)*
 
 ### 4. Configuration (Optional for Local Pipeline Execution)
 
