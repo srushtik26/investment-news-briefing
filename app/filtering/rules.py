@@ -488,9 +488,9 @@ class URLFilterRule(BaseFilterRule):
             if not path.startswith("/story/"):
                 return False, "NON_ARTICLE_URL: MarketWatch non-article pattern — URL must be a direct article path (/story/...)"
 
-        # Direct rejection for dedicated advice and opinion column paths
-        if re.search(r"/(opinion/columns?|personal-finance/(?:advice|tips)|wealth/(?:advice|planning)|advice/)", path):
-            return False, "NON_ARTICLE_URL: Dedicated opinion columns / personal advice path is a non-article pattern"
+        # Direct rejection for dedicated advice, blog, and opinion column paths
+        if re.search(r"/(opinion/columns?|toi-blogs|personal-finance/(?:advice|tips)|wealth/(?:advice|planning)|advice/)", path):
+            return False, "NON_ARTICLE_URL: Dedicated opinion columns / blog / personal advice path is a non-article pattern"
 
         # 1. Check Path Patterns
         for pat in cls.REJECT_PATH_PATTERNS:
@@ -520,9 +520,9 @@ class URLFilterRule(BaseFilterRule):
                 matched_patterns=[reason],
             )
 
-        # Check URL path noise patterns: /opinion/, /columns/, /editorial/, /comment/, /analysis/, /personal-finance/, /wealth/, /advice/
+        # Check URL path noise patterns: /opinion/, /columns/, /editorial/, /comment/, /analysis/, /blogs?/, /toi-blogs/, /personal-finance/, /wealth/, /advice/
         # when there is no independently identifiable hard business event in title or body.
-        opinion_path_match = re.search(r"/(opinion|columns?|editorial|comment|analysis|personal-finance|wealth|advice)/", (article.url or "").lower())
+        opinion_path_match = re.search(r"/(opinion|columns?|editorial|comment|analysis|blogs?|toi-blogs|personal-finance|wealth|advice)/", (article.url or "").lower())
         if opinion_path_match:
             eval_text = f"{article.title} {(article.content_text or '')[:300]}".lower()
             has_hard_event = bool(re.search(
@@ -731,7 +731,7 @@ class StoryTypeFilterRule(BaseFilterRule):
         ),
         (
             "stake_and_investment",
-            r"\b(buys stake|stake purchase|stake sale|block deal|bulk deal|equity changes hands|promoter stake sale|institutional stake sale|promoter increases stake|invests in|investment in|invests\b|investment\b|plant investment|capacity expansion|strategic investment|divestment|asset sale)\b",
+            r"\b(buys stake|stake purchase|stake sale|block deal|bulk deal|equity changes hands|promoter stake sale|institutional stake sale|promoter increases stake|invests in|investment in|invests\b|investing\b|investment\b|capex\b|capital expenditure\b|plant investment|capacity expansion|strategic investment|divestment|asset sale)\b",
         ),
         (
             "fundraises_qips",

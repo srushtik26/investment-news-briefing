@@ -1311,5 +1311,92 @@ def test_2026_10_27_coherence_and_corroboration_and_noise_fixes():
     assert same_anth is True, f"Expected Anthropic IPO articles to match as same event, got False ({anth_reason})"
 
 
+def test_dec10_toi_blog_and_international_story_type_parity():
+    """
+    Regression test for 2026-12-10 production failure:
+    PIPELINE_FAILED stage=FINAL_VALIDATION check_id=14
+    reason=Article lacks concrete hard business event indicators (general commentary or unclassified narrative)
+
+    1. TOI opinion blogs (/toi-blogs/...) must be rejected by URLFilterRule.
+    2. International candidates lacking hard business event indicators must be rejected
+       during selection regardless of cand_art.category (matching Stage 9 Check 14).
+    """
+    from types import SimpleNamespace
+    from app.filtering.rules import URLFilterRule
+    from app.pipeline.selection import get_final_selectable_unique_events
+
+    toi_blog_url = (
+        "https://timesofindia.indiatimes.com/toi-blogs/beyond-borders/"
+        "from-pakistan-to-cyprus-the-strategic-cost-of-turkeys-double-standards/articleshow/136610049.cms"
+    )
+    is_valid, reason = URLFilterRule.is_valid_url(toi_blog_url)
+    assert is_valid is False, f"Expected /toi-blogs/ URL to be rejected, got valid ({reason})"
+
+    now = datetime.now(timezone.utc)
+    bad_art = Article(
+        id="art_dec10_bad",
+        title="From Pakistan to Cyprus: The strategic cost of Turkey's double standards",
+        url=toi_blog_url,
+        source_name="The Times Of India",
+        published_at=now - timedelta(hours=2),
+        content_text="Diplomatic commentary on Ankara's foreign policy posture across regional alliances.",
+        category=NewsCategory.DOMESTIC,
+        is_verified_url=True,
+        date_verified=True,
+        is_valid_date=True,
+    )
+    bad_ev = Event(
+        id="ev_dec10_bad",
+        canonical_title=bad_art.title,
+        description=bad_art.content_text,
+        event_category=NewsCategory.INTERNATIONAL,
+        article_ids=[bad_art.id],
+        verification_tier=VerificationTier.HIGH_CONFIDENCE_SINGLE_SOURCE,
+    )
+    good_art = Article(
+        id="art_dec10_good",
+        title="Exa, the search engine built for AI agents, raises $500 million Series D",
+        url="https://fortune.com/2026/12/09/exclusive-exa-search-engine-built-for-ai-agents-raises-500-million-series-d/",
+        source_name="Fortune",
+        published_at=now - timedelta(hours=3),
+        content_text="AI search startup Exa raised $500 million in a Series D funding round led by institutional investors.",
+        category=NewsCategory.INTERNATIONAL,
+        is_verified_url=True,
+        date_verified=True,
+        is_valid_date=True,
+    )
+    good_ev = Event(
+        id="ev_dec10_good",
+        canonical_title=good_art.title,
+        description=good_art.content_text,
+        companies_involved=["Exa"],
+        financial_figures=["$500 million"],
+        event_category=NewsCategory.INTERNATIONAL,
+        article_ids=[good_art.id],
+        verification_tier=VerificationTier.HIGH_CONFIDENCE_SINGLE_SOURCE,
+    )
+
+    class _NoopVerifier:
+        def is_same_underlying_event(self, a, b, now_utc=None):
+            return False, 0.0, "distinct"
+
+    ctx = SimpleNamespace(
+        verified_events=[],
+        high_confidence_single_candidates=[bad_ev, good_ev],
+        single_source_events=[],
+        articles_lookup={bad_art.id: bad_art, good_art.id: good_art},
+        dedup_rejected_event_ids=set(),
+        run_reference_time=now,
+        verifier=_NoopVerifier(),
+        log_exec=lambda *a, **k: None,
+    )
+
+    selectable = get_final_selectable_unique_events(ctx, category=NewsCategory.INTERNATIONAL)
+    selected_ids = [ev.id for ev in selectable]
+    assert "ev_dec10_bad" not in selected_ids, "Commentary article without hard business event leaked into International selection"
+    assert "ev_dec10_good" in selected_ids, "Valid International hard business event was unexpectedly dropped"
+
+
+
 
 

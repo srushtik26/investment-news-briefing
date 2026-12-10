@@ -664,6 +664,11 @@ def run_post_dedup_refill(
                 dom_count += 1
                 valid_accepted_stories.append(s)
         elif cat_str == "india":
+            if ev is not None and art is not None and getattr(art, "category", None) == NewsCategory.DOMESTIC:
+                st_res = st_rule_refill.evaluate(art)
+                if not st_res.is_accepted:
+                    ctx.log_exec(f"[POST_DEDUP_PRUNE_INDIA] Dropping non-eligible story '{s.get('headline')}' ({st_res.rejection_reason})")
+                    continue
             india_count += 1
             valid_accepted_stories.append(s)
         elif cat_str == "international":
@@ -2875,10 +2880,15 @@ def run_ranking_and_selection(
                 intl_recovery_rejected_ids.add(ev.id)
                 return False
 
-            # Noise check
+            # Noise check + domestic-routed StoryTypeFilterRule parity (matches Stage 9 Check 14)
             eval_text = f"{cand_art.title} {(cand_art.content_text or '')[:500]}".lower()
             for pat_name, pat_regex in st_rule.REJECT_NOISE_PATTERNS:
                 if re.search(pat_regex, eval_text, re.IGNORECASE):
+                    intl_recovery_rejected_ids.add(ev.id)
+                    return False
+            if getattr(cand_art, "category", None) == NewsCategory.DOMESTIC:
+                st_res = st_rule.evaluate(cand_art)
+                if not st_res.is_accepted:
                     intl_recovery_rejected_ids.add(ev.id)
                     return False
 
@@ -3192,7 +3202,7 @@ def run_ranking_and_selection(
             if chk_cat == NewsCategory.INDIA:
                 continue
 
-            # Check noise patterns if cand_art is available
+            # Check noise patterns + domestic-routed StoryTypeFilterRule parity (matches Stage 9 Check 14)
             if cand_art:
                 from app.filtering.rules import StoryTypeFilterRule
                 st_r = StoryTypeFilterRule()
@@ -3204,6 +3214,9 @@ def run_ranking_and_selection(
                         break
                 if is_noise:
                     continue
+                if getattr(cand_art, "category", None) == NewsCategory.DOMESTIC:
+                    if not st_r.evaluate(cand_art).is_accepted:
+                        continue
 
             # Deduplication against already audited international stories (both event-level and company-level)
             cand_raw_comps = getattr(ev, "companies_involved", []) or []
