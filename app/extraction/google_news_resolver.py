@@ -139,10 +139,30 @@ class GoogleNewsURLResolver:
 
         logger.info("Resolving Google News URL: %s", clean_url[:80])
 
-        # Method 1: Primary - googlenewsdecoder library
+        # Method 1: Primary - googlenewsdecoder library (bounded with hard timeout to prevent weekend hangs)
         try:
+            import threading
             from googlenewsdecoder import gnewsdecoder
-            res = gnewsdecoder(clean_url)
+
+            decode_result: dict = {}
+
+            def _run_decode() -> None:
+                try:
+                    decode_result["res"] = gnewsdecoder(clean_url)
+                except Exception as inner_exc:
+                    decode_result["err"] = inner_exc
+
+            decode_thread = threading.Thread(target=_run_decode, daemon=True)
+            decode_thread.start()
+            decode_thread.join(timeout=min(float(self.timeout), 8.0))
+            if decode_thread.is_alive():
+                logger.warning("gnewsdecoder timed out after %.1fs for %s; falling back to HTTP redirect", min(float(self.timeout), 8.0), clean_url[:60])
+                res = None
+            elif "err" in decode_result:
+                raise decode_result["err"]
+            else:
+                res = decode_result.get("res")
+
             if isinstance(res, dict) and res.get("status") is True:
                 decoded_url = res.get("decoded_url")
                 if decoded_url and self._is_valid_publisher_url(decoded_url):

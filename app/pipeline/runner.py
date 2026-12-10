@@ -1440,34 +1440,19 @@ def run_pipeline(
             run_reference_time=run_reference_time,
         )
 
-        # Stage 9 Autonomous Format Repair Guard for Check 20 format issues
-        c20_failed = any(not r.passed and r.check_id == 20 for r in validation_report.check_results)
-        if c20_failed and validation_report.failed_checks == 1:
-            log_exec("[STAGE9_AUTONOMOUS_REPAIR] Check 20 format violation detected — repairing summaries with grounded investment fallbacks...")
-            for st in (
-                (selection_payload.domestic_stories or [])
-                + (selection_payload.india_stories or [])
-                + (selection_payload.international_stories or [])
-            ):
-                ev = event_by_id.get(st.event_id)
-                art = ctx.articles_lookup.get(ev.article_ids[0]) if (ev and ev.article_ids) else None
-                st.summary = sanitize_briefing_summary(
-                    build_descriptive_investment_summary(st.headline, event=ev, article=art),
-                    headline=st.headline,
-                    event=ev,
-                    article=art,
-                )
-            # Re-run validation
-            validation_report = validator.validate_briefing(
+        # Stage 9 Autonomous Self-Healing Guard (headline grounding, story swap, Check 20 format)
+        if not validation_report.is_valid:
+            from app.pipeline.stage9_repair import attempt_stage9_self_heal
+            validation_report = attempt_stage9_self_heal(
+                validator=validator,
+                validation_report=validation_report,
                 payload=selection_payload,
-                events_lookup=event_by_id,
-                articles_lookup=ctx.articles_lookup,
-                target_date=ctx.target_date,
-                strict_5_per_section=True,
-                quality_ladder_mode=True,
+                event_by_id=event_by_id,
+                ctx=ctx,
+                history_store=history_store,
                 run_reference_time=run_reference_time,
+                log_exec=log_exec,
             )
-            log_exec(f"[STAGE9_AUTONOMOUS_REPAIR] Post-repair passed checks: {validation_report.passed_checks} / 20 (is_valid={validation_report.is_valid})")
             save_json_artifact(data_dir / "final_15_stories.json", {
                 "executive_summary": selection_payload.executive_summary,
                 "domestic":      [s.model_dump() for s in selection_payload.domestic_stories],

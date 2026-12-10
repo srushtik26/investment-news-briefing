@@ -324,15 +324,26 @@ def run_expansion_and_fallbacks(
     Execute the multi-pass discovery expansion loop and the multi-horizon quality fallback ladder.
     Returns the overall pipeline_status string.
     """
+    import os
+    import time as _time
+
     expansion_pass = 1
     max_expansion_passes = 6
     executed_final_mile_queries: Set[str] = set()
+    ladder_start_mono = _time.monotonic()
+    expansion_deadline_sec = float(os.getenv("PIPELINE_EXPANSION_DEADLINE_SECONDS", "900"))
 
     dom_frozen = False
     india_frozen = False
     intl_target_met = False
 
     while expansion_pass <= max_expansion_passes:
+        if (_time.monotonic() - ladder_start_mono) >= expansion_deadline_sec:
+            ctx.log_exec(
+                f"[EXPANSION_DEADLINE_REACHED] Exceeded soft wall-clock budget ({expansion_deadline_sec:.0f}s) "
+                f"at expansion_pass={expansion_pass}; proceeding cleanly to selection."
+            )
+            break
         # Re-classify regions for verified & quality single events
         for e in ctx.verified_events:
             e_arts = [ctx.articles_lookup[aid] for aid in e.article_ids if aid in ctx.articles_lookup]
@@ -639,6 +650,12 @@ def run_expansion_and_fallbacks(
 
     for horizon in FALLBACK_HORIZONS:
         if dom_frozen and india_frozen and intl_frozen:
+            break
+        if (_time.monotonic() - ladder_start_mono) >= expansion_deadline_sec:
+            ctx.log_exec(
+                f"[EXPANSION_DEADLINE_REACHED] Exceeded soft wall-clock budget ({expansion_deadline_sec:.0f}s) "
+                f"before horizon={int(horizon)}h; proceeding cleanly to selection/state-save."
+            )
             break
 
         if horizon == 36.0:
