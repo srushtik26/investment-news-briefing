@@ -631,8 +631,10 @@ def test_req_9_scheduler_unchanged():
     assert workflow_path.exists()
     content = workflow_path.read_text(encoding="utf-8")
 
-    # Verify schedule cron entries
-    assert "cron: '0 21 * * *'" in content
+    # Verify schedule cron entries (2:37 AM, 4:47 AM, 6:53 AM IST)
+    assert "cron: '7 21 * * *'" in content
+    assert "cron: '17 23 * * *'" in content
+    assert "cron: '23 1 * * *'" in content
 
     # Verify invocation of run_daily.py or run_daily_15.py
     assert ("python run_daily_15.py" in content or "python run_daily.py" in content)

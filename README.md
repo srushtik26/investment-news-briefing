@@ -14,7 +14,7 @@ The system combines deterministic Python data-quality validation, AI-assisted ev
 |---|---|---|
 | **Production CI/CD Entry Point** | `python run_daily_15.py` | [`.github/workflows/daily_briefing.yml`](.github/workflows/daily_briefing.yml) |
 | **Pipeline CLI Entry Point** | `python run_pipeline.py` | [`run_pipeline.py`](run_pipeline.py) |
-| **Automated Execution Schedule** | Daily at **12:47 AM IST** (`19:17 UTC` off-minute early slot), **02:30 AM IST** (`21:00 UTC` primary), **03:15 AM IST** (`21:45 UTC` recovery), and **06:00 AM IST** (`00:30 UTC` morning safety-net) | [`.github/workflows/daily_briefing.yml`](.github/workflows/daily_briefing.yml) |
+| **Automated Execution Schedule** | Daily at **02:37 AM IST** (`21:07 UTC` primary), **04:47 AM IST** (`23:17 UTC` recovery), and **06:53 AM IST** (`01:23 UTC` final pre-7:00 AM safety-net) | [`.github/workflows/daily_briefing.yml`](.github/workflows/daily_briefing.yml) |
 | **Coverage Schedule** | 7 days / week (including market holidays & weekends) | [`.github/workflows/daily_briefing.yml`](.github/workflows/daily_briefing.yml) |
 | **Daily Section Contract** | Exactly **15 Stories**: 5 India Business + 5 Domestic + 5 International | [`app/validation/engine.py`](app/validation/engine.py) |
 | **Integrity Gatekeeper** | **20/20 Deterministic Pre-Publication Validation Checks** | [`app/validation/engine.py`](app/validation/engine.py) |

@@ -554,7 +554,9 @@ def test_17_workflow_yaml_contains_sync_and_secrets():
     assert "DASHBOARD_DATABASE_URL: ${{ secrets.DASHBOARD_DATABASE_URL }}" in content
 
     # Schedule integrity
-    assert "cron: '0 21 * * *'" in content
+    assert "cron: '7 21 * * *'" in content
+    assert "cron: '17 23 * * *'" in content
+    assert "cron: '23 1 * * *'" in content
     assert "workflow_dispatch:" in content
 
 

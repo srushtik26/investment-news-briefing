@@ -318,8 +318,10 @@ def test_workflow_runs_run_daily_py(workflow_content):
 
 
 def test_workflow_has_primary_and_recovery_schedule(workflow_content):
-    """10. Workflow has valid schedule."""
-    assert "cron: '0 21 * * *'" in workflow_content
+    """10. Workflow has valid schedule (2:37 AM, 4:47 AM, 6:53 AM IST)."""
+    assert "cron: '7 21 * * *'" in workflow_content
+    assert "cron: '17 23 * * *'" in workflow_content
+    assert "cron: '23 1 * * *'" in workflow_content
 
 
 def test_workflow_has_manual_workflow_dispatch(workflow_content):

@@ -2,10 +2,9 @@ name: Daily Investment Briefing Automation
 
 on:
   schedule:
-    - cron: '17 19 * * *'  # 12:47 AM IST every day (off-minute early slot to beat GitHub cron queue lag)
-    - cron: '0 21 * * *'   # 2:30 AM IST every day (primary run)
-    - cron: '45 21 * * *'  # 3:15 AM IST every day (automatic recovery run)
-    - cron: '30 0 * * *'   # 6:00 AM IST every day (morning safety-net recovery run)
+    - cron: '7 21 * * *'   # 2:37 AM IST every day (first run, off-minute slot)
+    - cron: '17 23 * * *'  # 4:47 AM IST every day (automatic recovery run, off-minute slot)
+    - cron: '23 1 * * *'   # 6:53 AM IST every day (final pre-7:00 AM safety-net run)
 
   workflow_dispatch:
 
