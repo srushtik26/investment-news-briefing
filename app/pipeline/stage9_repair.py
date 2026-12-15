@@ -52,6 +52,7 @@ def _collect_section_replacements(
     history_store: Any,
     target_date: date,
     run_reference_time: Optional[datetime],
+    excluded_companies: Optional[Set[str]] = None,
 ) -> List[Tuple[Event, Article]]:
     """Collect and rank unused eligible replacement candidates for a section."""
     articles_lookup: Dict[str, Article] = getattr(ctx, "articles_lookup", None) or {}
@@ -117,6 +118,21 @@ def _collect_section_replacements(
         else:
             if not st_rule.evaluate(art).is_accepted:
                 continue
+            if excluded_companies:
+                from app.deduplication.fingerprint import normalize_entity_name
+                from app.models.entity_sanitizer import sanitize_company_entities
+
+                ev_comps = sanitize_company_entities(
+                    getattr(ev, "companies_involved", []) or [],
+                    publisher=art.source_name,
+                )
+                norm_ev_comps = {
+                    normalize_entity_name(c)
+                    for c in ev_comps
+                    if normalize_entity_name(c) not in ("unspecified_entity", "")
+                }
+                if norm_ev_comps and (norm_ev_comps & excluded_companies):
+                    continue
             from app.verification.international import is_geopolitical_market_impact_eligible
 
             clean_title = _clean_headline_text(art.title) or art.title
@@ -233,6 +249,25 @@ def attempt_stage9_self_heal(
                         + (payload.international_stories or [])
                     )
                 }
+                excluded_companies: Set[str] = set()
+                if section_cat in (NewsCategory.INDIA, NewsCategory.INTERNATIONAL):
+                    from app.deduplication.fingerprint import normalize_entity_name
+                    from app.models.entity_sanitizer import sanitize_company_entities
+
+                    for existing_story in section_list:
+                        if existing_story.event_id == failed_story.event_id:
+                            continue
+                        ex_ev = event_by_id.get(existing_story.event_id)
+                        if not ex_ev:
+                            continue
+                        for comp in sanitize_company_entities(
+                            getattr(ex_ev, "companies_involved", []) or [],
+                            publisher=existing_story.source,
+                        ):
+                            norm_c = normalize_entity_name(comp)
+                            if norm_c not in ("unspecified_entity", ""):
+                                excluded_companies.add(norm_c)
+
                 replacements = _collect_section_replacements(
                     ctx=ctx,
                     section_cat=section_cat,
@@ -240,6 +275,7 @@ def attempt_stage9_self_heal(
                     history_store=history_store,
                     target_date=target_date,
                     run_reference_time=run_reference_time,
+                    excluded_companies=excluded_companies,
                 )
                 if replacements:
                     rep_ev, rep_art = replacements[0]

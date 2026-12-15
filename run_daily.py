@@ -375,6 +375,9 @@ def run_daily_briefing(
         logger.info("PRIMARY_EMAIL_SENT: Primary email was already sent today (%s); skipping duplicate.", today_str)
 
     # Email 2: Plain-text copy/paste version
+    if not copy_paste_text or not copy_paste_text.strip():
+        logger.warning("copy_paste_text was empty; falling back to formatted briefing_text for Email 2.")
+        copy_paste_text = briefing_text
     logger.info("Sending copy/paste text briefing email with subject '%s' to %s...", copy_paste_subject, recipient)
     copy_text_sent = send_copy_paste_email(
         recipient=recipient,

@@ -108,7 +108,7 @@ jobs:
           python run_daily_15.py
 
       - name: Sync emailed briefing to dashboard
-        if: always() && steps.check-delivery.outputs.already_sent != 'true'
+        if: always()
         env:
           DASHBOARD_DATABASE_URL: ${{ secrets.DASHBOARD_DATABASE_URL }}
           TZ: Asia/Kolkata
